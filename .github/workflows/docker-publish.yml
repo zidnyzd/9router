@@ -41,6 +41,7 @@ jobs:
             type=raw,value=latest
             type=raw,value=0.5.109
             type=raw,value=0.5.109-opencode-fix
+            type=raw,value=0.5.109-mmfix
 
       - name: Build and push
         uses: docker/build-push-action@v6
@@ -50,7 +51,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            APP_VERSION=0.5.109
+            APP_VERSION=0.5.109-mmfix
           cache-from: type=gha
           cache-to: type=gha,mode=max
           platforms: linux/amd64

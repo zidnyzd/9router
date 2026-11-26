@@ -254,6 +254,29 @@ export async function checkAndRefreshToken(provider, credentials, options = {}) 
   const force = options?.force === true;
 
   // ── 1. Regular access-token expiry ────────────────────────────────────────
+  // Re-read the connection right before sending: for single-use-refresh providers
+  // (MiniMax) a stale snapshot burns the rotated token and the account answers
+  // invalid_grant. The freshest lastRefreshAt wins, so a stale caller adopts the
+  // newer token instead of sending the spent one.
+  if (creds.connectionId) {
+    const fresh = await getProviderConnectionById(creds.connectionId).catch(() => null);
+    const freshMs = Date.parse(fresh?.lastRefreshAt || "");
+    const credsMs = Date.parse(creds.lastRefreshAt || "");
+    if (Number.isFinite(freshMs) && (!Number.isFinite(credsMs) || freshMs > credsMs) && fresh.refreshToken) {
+      creds = {
+        ...creds,
+        refreshToken: fresh.refreshToken,
+        accessToken: fresh.accessToken || creds.accessToken,
+        expiresAt: fresh.expiresAt || fresh.tokenExpiresAt || creds.expiresAt,
+        lastRefreshAt: fresh.lastRefreshAt || creds.lastRefreshAt,
+      };
+      log.info("TOKEN_REFRESH", "Adopted newer DB token before send (single-use refresh safety)", {
+        provider,
+        connectionId: creds.connectionId,
+      });
+    }
+  }
+
   if (force || _shouldRefreshCredentials(provider, creds)) {
     const expiresAt = creds.expiresAt ? new Date(creds.expiresAt).getTime() : null;
     const remaining = expiresAt ? expiresAt - Date.now() : null;
