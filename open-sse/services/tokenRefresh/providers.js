@@ -713,6 +713,15 @@ export async function refreshWindsurfToken(credentials, log) {
 // (background scheduler + executor's on-401 retry) and may hold different
 // snapshots of one connection, so dedupRefresh keys on the spent token value —
 // a token already sent resolves to the cached result instead of a second send.
+//
+// The dedup cache alone is NOT enough: it lives for 10s per token value, and the
+// two paths can hold *different* snapshots of the same connection (one stale).
+// A stale send burns the rotated token and the account answers invalid_grant,
+// which used to be persisted as "sign-in gone" (isActive=0) even though the
+// account is perfectly healthy — the whole pool could be wiped by one race.
+// So: the caller must re-read the connection from the DB immediately before
+// sending (see src/sse/services/tokenRefresh.js checkAndRefreshToken) — the
+// freshest lastRefreshAt wins and the stale caller adopts it instead of sending.
 // An invalid_grant is the ONLY answer that means the sign-in is gone; anything
 // else (5xx, timeout) returns null and the current access token stays usable.
 const MINIMAX_CODE_SITES = {
