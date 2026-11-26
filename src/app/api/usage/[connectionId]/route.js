@@ -111,7 +111,21 @@ export async function refreshAndUpdateCredentials(connection, force = false, pro
     };
   }
 
-  // Update database
+  // Update database — single-flight: if another path refreshed this connection
+  // while we were waiting, our snapshot is stale. Never overwrite a newer token
+  // (that write would burn the live token and answer invalid_grant next time).
+  const current = connection.id ? await getProviderConnectionById(connection.id) : null;
+  const currentMs = Date.parse(current?.lastRefreshAt || "");
+  const seenMs = Date.parse(connection.lastRefreshAt || "");
+  if (
+    Number.isFinite(currentMs)
+    && Number.isFinite(seenMs)
+    && currentMs > seenMs
+    && current?.refreshToken
+    && current.refreshToken !== connection.refreshToken
+  ) {
+    return { connection: current, refreshed: true, adopted: true };
+  }
   await updateProviderConnection(connection.id, updateData);
 
   // Return updated connection
